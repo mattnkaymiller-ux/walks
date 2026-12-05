@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#2f6b3a">
+<title>Walks</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1d2a20;--mute:#66705f;--line:#ddd6c8;--green:#2f6b3a;--sun:#f2b134;--red:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#121813;--card:#1b231c;--ink:#eef0e8;--mute:#a3ab9c;--line:#2c372d}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px}
+header h1{font-size:22px;margin:0;flex:1;font-weight:800}
+.tabs{display:flex;gap:4px;background:var(--line);padding:3px;border-radius:12px}
+.tabs button{border:0;background:none;font:inherit;font-weight:600;padding:8px 14px;border-radius:9px;color:var(--ink);min-height:40px}
+.tabs button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 2px #0002}
+#map{flex:1;min-height:300px}
+.panel{background:var(--card);border-top:1px solid var(--line);padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.big{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.clock{font-size:52px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.phase{font-weight:700;color:var(--green)}.phase.turn{color:var(--red)}
+.stats{display:flex;gap:18px;color:var(--mute);font-size:14px;margin:6px 0 10px;flex-wrap:wrap}
+.stats b{color:var(--ink);font-size:17px}
+.bar{height:8px;border-radius:4px;background:var(--line);position:relative;overflow:hidden;margin:8px 0 12px}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--green)}.bar b{position:absolute;top:0;bottom:0;width:2px;left:50%;background:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1;border:0;border-radius:14px;font:inherit;font-weight:700;font-size:18px;padding:14px;min-height:54px;background:var(--green);color:#fff}
+.btn.ghost{background:none;border:2px solid var(--line);color:var(--ink)}
+.btn.stop{background:var(--red)}
+.note{color:var(--mute);font-size:13px;margin:8px 0 0}
+.seg{display:flex;gap:6px;margin-bottom:10px}.seg button{flex:1;border:2px solid var(--line);background:none;border-radius:10px;font:inherit;font-weight:600;padding:8px;color:var(--ink);min-height:44px}.seg button[aria-pressed=true]{border-color:var(--green);background:var(--green);color:#fff}
+.list{max-height:30vh;overflow:auto;margin:0;padding:0;list-style:none}
+.list li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.list li span:last-child{color:var(--mute);white-space:nowrap}
+.sum{display:flex;gap:18px;margin-bottom:8px}.sum div{font-size:13px;color:var(--mute)}.sum b{display:block;font-size:22px;color:var(--ink)}
+[hidden]{display:none!important}
+.toast{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));background:var(--red);color:#fff;font-weight:800;font-size:22px;text-align:center;padding:18px;border-radius:16px;z-index:2000;box-shadow:0 8px 24px #0004}
+.toast.ok{background:var(--green)}
+</style>
+</head>
+<body>
+<header><h1>Walks</h1><div class="tabs"><button id="tWalk" aria-pressed="true">Walk</button><button id="tAll" aria-pressed="false">All walks</button></div></header>
+<div id="map"></div>
+<section class="panel" id="pWalk">
+  <div class="big"><span class="clock" id="clock">10:00</span><span class="phase" id="phase">Ready</span></div>
+  <div class="bar"><i id="bar" style="width:0"></i><b></b></div>
+  <div class="stats"><span><b id="dist">0.00</b> km</span><span><b id="pace">–</b> min/km</span><span id="gps">GPS off</span></div>
+  <div class="row"><button class="btn" id="go">Start walk</button><button class="btn stop" id="stop" hidden>Finish</button></div>
+  <p class="note" id="hint">Walk out 10 minutes, turn around at the chime, home at 20. Keep the screen on in your pocket: the app keeps it awake.</p>
+</section>
+<section class="panel" id="pAll" hidden>
+  <div class="seg"><button data-r="7" aria-pressed="true">This week</button><button data-r="31" aria-pressed="false">This month</button><button data-r="0" aria-pressed="false">All time</button></div>
+  <div class="sum"><div><b id="sN">0</b>walks</div><div><b id="sK">0</b>km</div><div><b id="sM">0</b>minutes</div></div>
+  <ul class="list" id="list"></ul>
+</section>
+<div class="toast" id="toast" hidden></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const TURN=10*60,TOTAL=20*60;
+const KEY='walks-v1',CUR='walk-current';
+let walks=[];try{walks=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const saveAll=()=>{try{localStorage.setItem(KEY,JSON.stringify(walks))}catch(e){toast('Phone storage is full.')}};
+let cur=null;try{cur=JSON.parse(localStorage.getItem(CUR))}catch(e){}
+const saveCur=()=>{try{cur?localStorage.setItem(CUR,JSON.stringify(cur)):localStorage.removeItem(CUR)}catch(e){}};
+
+const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([45.2671,19.8335],14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const live=L.polyline([],{color:'#2f6b3a',weight:6}).addTo(map);
+const me=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#2f6b3a',fillOpacity:1});
+const allLayer=L.layerGroup();
+
+function hav(a,b){const R=6371000,r=x=>x*Math.PI/180;const dl=r(b[0]-a[0]),dn=r(b[1]-a[1]);const h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const dist=pts=>{let d=0;for(let i=1;i<pts.length;i++)d+=hav(pts[i-1],pts[i]);return d};
+const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function toast(t,ok){const e=$('toast');e.textContent=t;e.className='toast'+(ok?' ok':'');e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,8000)}
+
+let actx=null;
+function chime(n){try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}catch(e){}
+  try{if(!actx)return;actx.resume();const t0=actx.currentTime;for(let i=0;i<n;i++){const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=i%2?660:880;g.gain.setValueAtTime(0,t0+i*.45);g.gain.linearRampToValueAtTime(.6,t0+i*.45+.03);g.gain.exponentialRampToValueAtTime(.001,t0+i*.45+.4);o.connect(g).connect(actx.destination);o.start(t0+i*.45);o.stop(t0+i*.45+.42)}}catch(e){}}
+function speak(t){try{const u=new SpeechSynthesisUtterance(t);speechSynthesis.speak(u)}catch(e){}}
+
+let lock=null;
+async function wake(){try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cur){wake();tick()}});
+
+let watch=null,timer=null;
+function startGps(){if(!navigator.geolocation){$('gps').textContent='No GPS on this device';return}
+  watch=navigator.geolocation.watchPosition(p=>{
+    const c=p.coords;$('gps').textContent=`GPS ±${Math.round(c.accuracy)} m`;
+    const pt=[+c.latitude.toFixed(6),+c.longitude.toFixed(6)];me.setLatLng(pt).addTo(map);
+    if(!cur)return map.setView(pt,16);
+    if(c.accuracy>40)return;
+    const last=cur.pts[cur.pts.length-1];if(last&&hav(last,pt)<4)return;
+    cur.pts.push(pt);saveCur();live.setLatLngs(cur.pts);map.panTo(pt);draw();
+  },e=>{$('gps').textContent=e.code===1?'Location not allowed':'Looking for GPS…';if(e.code===1)$('hint').textContent='Allow location: Settings > Privacy & Security > Location Services > Safari Websites > While Using.'},{enableHighAccuracy:true,maximumAge:2000,timeout:20000})}
+
+function draw(){
+  if(!cur){$('clock').textContent=fmt(TURN);$('phase').textContent='Ready';$('phase').className='phase';$('bar').style.width='0';$('dist').textContent='0.00';$('pace').textContent='–';return}
+  const el=(Date.now()-cur.t)/1000,back=el>=TURN;const d=dist(cur.pts)/1000;
+  $('clock').textContent=fmt(back?Math.max(0,TOTAL-el):TURN-el);
+  $('phase').textContent=el>=TOTAL?'20 minutes done':back?'Turn around and head home':'Walking out';$('phase').className='phase'+(back&&el<TOTAL?' turn':'');
+  $('bar').style.width=Math.min(100,el/TOTAL*100)+'%';$('dist').textContent=d.toFixed(2);$('pace').textContent=d>.05?fmt(el/d):'–';
+}
+function tick(){if(!cur)return;const el=(Date.now()-cur.t)/1000;
+  if(el>=TURN&&!cur.turned){cur.turned=1;saveCur();chime(3);speak('Ten minutes. Turn around and head home.');toast('Turn around and head home')}
+  if(el>=TOTAL&&!cur.full){cur.full=1;saveCur();chime(5);speak('Twenty minutes. Walk done. Well done.');toast('20 minutes. Walk done!',true)}
+  draw()}
+
+function begin(resume){
+  if(!resume){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+    cur={t:Date.now(),pts:[]};saveCur();chime(1);speak('Walk started. Ten minutes out.')}
+  live.setLatLngs(cur.pts);$('go').hidden=true;$('stop').hidden=false;wake();clearInterval(timer);timer=setInterval(tick,1000);tick()}
+function finish(){if(!cur)return;const el=Math.round((Date.now()-cur.t)/1000);
+  if(cur.pts.length>1||el>60){walks.push({t:cur.t,sec:el,m:Math.round(dist(cur.pts)),pts:cur.pts});saveAll()}
+  cur=null;saveCur();clearInterval(timer);live.setLatLngs([]);$('go').hidden=false;$('stop').hidden=true;try{lock&&lock.release()}catch(e){}draw();toast('Walk saved',true)}
+$('go').onclick=()=>begin(false);
+$('stop').onclick=()=>{if(confirmStop())finish()};
+function confirmStop(){if(!cur)return false;const el=(Date.now()-cur.t)/1000;if(el>=TOTAL-30)return true;
+  if($('stop').dataset.sure){delete $('stop').dataset.sure;$('stop').textContent='Finish';return true}
+  $('stop').dataset.sure=1;$('stop').textContent='Tap again to finish early';setTimeout(()=>{delete $('stop').dataset.sure;$('stop').textContent='Finish'},4000);return false}
+
+let range=7;
+function renderAll(){allLayer.clearLayers();const now=new Date();
+  const from=range===7?(()=>{const d=new Date(now);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()})():range===31?new Date(now.getFullYear(),now.getMonth(),1).getTime():0;
+  const w=walks.filter(x=>x.t>=from).sort((a,b)=>b.t-a.t);const b=[];
+  w.forEach(x=>{if(x.pts.length>1){L.polyline(x.pts,{color:'#2f6b3a',weight:4,opacity:.55}).addTo(allLayer);b.push(...x.pts)}});
+  allLayer.addTo(map);if(b.length)map.fitBounds(b,{padding:[30,30]});
+  $('sN').textContent=w.length;$('sK').textContent=(w.reduce((s,x)=>s+x.m,0)/1000).toFixed(1);$('sM').textContent=Math.round(w.reduce((s,x)=>s+x.sec,0)/60);
+  const df=new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+  $('list').innerHTML=w.length?'':'<li><span>No walks yet in this period.</span></li>';
+  w.forEach(x=>{const li=document.createElement('li');const a=document.createElement('span'),c=document.createElement('span');a.textContent=df.format(new Date(x.t));c.textContent=`${(x.m/1000).toFixed(2)} km · ${Math.round(x.sec/60)} min`;li.append(a,c);$('list').append(li)});
+}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{range=+b.dataset.r;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderAll()});
+function tab(all){$('tWalk').setAttribute('aria-pressed',!all);$('tAll').setAttribute('aria-pressed',all);$('pWalk').hidden=all;$('pAll').hidden=!all;
+  if(all){live.remove();renderAll()}else{map.removeLayer(allLayer);live.addTo(map)}setTimeout(()=>map.invalidateSize(),50)}
+$('tWalk').onclick=()=>tab(false);$('tAll').onclick=()=>tab(true);
+
+startGps();draw();
+if(cur){if(Date.now()-cur.t>3*3600e3)finish();else begin(true)}
+if(location.hash==='#all')tab(true);
+}
+</script>
+</body>
+</html>
